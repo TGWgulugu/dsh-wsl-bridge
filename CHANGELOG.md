@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.10 — 2026-11-28
+
+- Offer the WSL folder picker only in blank conversations. Closing the picker
+  or leaving the session while DSH registers a folder cancels the pending
+  navigation, so a late reply cannot switch the active conversation.
+- Verify preset loading and tool registration on DSH 0.2.2-rc.5. Verify WSL
+  shell and file operations on DSH 0.2.2-rc.3.
+
 ## 0.4.9 — 2026-11-17
 
 - Verify WSL preset activation and execution with DSH 0.2.2-rc.3.

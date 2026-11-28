@@ -86,6 +86,47 @@ await test('picker: the chosen windows path is created and opened', async () => 
   assert.deepEqual(opened[0][2], { agentPreset: 'wsl' })
 })
 
+await test('browser entry: the picker belongs to the active blank WSL session', async () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  let plugin, renderOverlay, sync, finishCreate
+  let directoryRequests = 0
+  let navigations = 0
+  let row = { id: 'history', retainedBy: { mainView: 1 }, blank: false, cwd: defaults, projectionValues: { agentPreset: 'wsl' } }
+  const listing = { path: '/home/demo', windows: home, entries: [] }
+  vm.runInNewContext(source, {
+    window: { __ModuleLoader__: { load(module) { plugin = module.factory(() => ({ createElement: (_type, props) => props })) } } },
+    fetch: async () => { directoryRequests++; return { ok: true, json: async () => listing } },
+  })
+  const workspaces = { create: () => new Promise((resolve) => { finishCreate = resolve }) }
+  const uiWorkspace = { openWorkspace: async () => { navigations++ } }
+  plugin.apply({
+    sessions: { list: {
+      getSnapshot: () => ({ phase: 'ready', byId: { [row.id]: row } }),
+      subscribe: (callback) => { sync = callback; return () => {} },
+    } },
+    slots: { inject: (_name, fn) => fn(), register: (_slot, render) => { renderOverlay = render } },
+    workspaces, uiWorkspace, effect: (fn) => fn(),
+  })
+  const { store } = renderOverlay()
+  assert.equal(store.isOpen(), false)
+  assert.equal(directoryRequests, 0)
+  row = { ...row, id: 'first', blank: true }
+  sync()
+  await new Promise(setImmediate)
+  assert.equal(store.isOpen(), true)
+  const pending = store.confirm(workspaces, uiWorkspace)
+  row = { ...row, id: 'second' }
+  sync()
+  finishCreate({ workspaceId: 'first-workspace' })
+  await pending
+  assert.equal(navigations, 0)
+  assert.equal(directoryRequests, 2)
+  assert.equal(store.isOpen(), true)
+  row = { ...row, blank: false }
+  sync()
+  assert.equal(store.isOpen(), false)
+})
+
 if (failed > 0) {
   console.error(failures.join('\n\n'))
   process.exit(1)

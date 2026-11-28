@@ -22,6 +22,7 @@ window.__ModuleLoader__.load({
       }
       const store = createPickerStore()
       const pickerState = new Map()
+      let activeSessionId
       slots.inject('shell.overlay', () => slots.register({
         name: 'shell.overlay',
         id: 'dsh-wsl-bridge-folder',
@@ -29,11 +30,14 @@ window.__ModuleLoader__.load({
       }, () => React.createElement(FolderPicker, { React, store, workspaces, ui })))
       const sync = () => {
         const sessionList = sessions.list.getSnapshot()
-        if (sessionList?.phase !== 'ready') return
-        const sessionId = mainViewSessionId(sessionList.byId)
-        if (sessionId === undefined) return
-        const summary = sessionList.byId?.[sessionId]
-        const preset = presetOf(summary, sessionList.projectionsBySession?.[sessionId])
+        const sessionId = sessionList?.phase === 'ready' ? mainViewSessionId(sessionList.byId) : undefined
+        const summary = sessionId === undefined ? undefined : sessionList.byId[sessionId]
+        const preset = presetOf(summary, sessionList?.projectionsBySession?.[sessionId])
+        if (store.isOpen() && (sessionId !== activeSessionId || !summary?.blank || !shouldOfferFolderPicker(preset, summary.cwd))) {
+          store.dismiss()
+        }
+        activeSessionId = sessionId
+        if (!summary?.blank) return
         const decision = nextPickerState(pickerState.get(sessionId), preset, summary?.cwd)
         pickerState.set(sessionId, decision.state)
         if (decision.open && !store.isOpen()) store.open()
@@ -122,6 +126,7 @@ window.__ModuleLoader__.load({
           publish({ open: false, listing: null, error: '', creating: false })
         },
         async load(linuxPath) {
+          if (snap.creating) return
           const ticket = ++loadTicket
           publish({ ...snap, error: '', creating: false })
           try {
@@ -136,12 +141,16 @@ window.__ModuleLoader__.load({
         async confirm(workspaces, ui) {
           const windowsPath = snap.listing?.windows
           if (typeof windowsPath !== 'string' || snap.creating) return
-          publish({ ...snap, creating: true, error: '' })
+          const pending = { ...snap, creating: true, error: '' }
+          ++loadTicket
+          publish(pending)
           try {
-            await openChosenWorkspace(workspaces, ui, windowsPath)
-            publish({ open: false, listing: null, error: '', creating: false })
+            const id = await createChosenWorkspace(workspaces, windowsPath)
+            if (snap !== pending) return
+            await ui.openWorkspace(id, undefined, { agentPreset: 'wsl' })
+            if (snap === pending) this.dismiss()
           } catch (error) {
-            publish({ ...snap, creating: false, error: '没能创建工作区：' + messageOf(error) })
+            if (snap === pending) publish({ ...snap, creating: false, error: '没能创建工作区：' + messageOf(error) })
           }
         },
       }
@@ -159,12 +168,12 @@ window.__ModuleLoader__.load({
       return body
     }
 
-    async function openChosenWorkspace(workspaces, ui, windowsPath) {
+    async function createChosenWorkspace(workspaces, windowsPath) {
       const created = await workspaces.create({ path: windowsPath })
       const workspace = created?.workspace ?? created?.value?.workspace ?? created
       const id = typeof workspace?.workspaceId === 'string' ? workspace.workspaceId : ''
       if (id === '') throw new Error('WSL workspace was not created')
-      await ui.openWorkspace(id, undefined, { agentPreset: 'wsl' })
+      return id
     }
 
     function shouldOfferFolderPicker(preset, cwd) {
