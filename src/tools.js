@@ -42,6 +42,21 @@ export function envelope({ text, exitCode = 0, timedOut = false, truncated = fal
 /** Render hook shared by every tool. */
 export const renderEnvelope = (_args, value) => [{ type: 'text', text: String(value.text ?? '') }]
 
+// DSH replays rendered content and presentation metadata without the original value.
+export const bashOutput = {
+  schema: OUTPUT_SCHEMA,
+  render: renderEnvelope,
+  presentationMeta: (_args, value) => ({ exitCode: value.exitCode }),
+}
+
+export function presentBashResult(args, result) {
+  if (result.isError || args?.runInBackground) return undefined
+  const block = result.content?.length === 1 ? result.content[0] : undefined
+  const output = block?.type === 'text' ? block.text : result.text
+  if (typeof output !== 'string') return undefined
+  return { card: 'terminal', output, exitCode: result.meta?.exitCode ?? result.value?.exitCode ?? result.exitCode }
+}
+
 /**
  * The execution's owning agent, used as the persistent-shell key.
  * @param {object|undefined} exec
@@ -181,9 +196,9 @@ function bashTool({ pool, config, subprocess, jobs }) {
       },
       required: ['command', 'description'],
     },
-    output: { schema: OUTPUT_SCHEMA, render: renderEnvelope },
+    output: bashOutput,
     presentCall: (args) => ({ card: 'terminal', title: String(args.description ?? 'WSL bash'), cwd: args.workdir }),
-    presentResult: (_args, value) => ({ card: 'terminal', output: value.text, exitCode: value.exitCode }),
+    presentResult: presentBashResult,
     isConcurrencySafe: () => false,
     async execute(args, exec) {
       const key = agentKey(exec)

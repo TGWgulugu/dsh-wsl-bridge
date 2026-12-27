@@ -11,11 +11,10 @@
  */
 import { editText, readText, writeText } from './fsops.js'
 import { checkDangerous } from './guard.js'
-import { startBackground } from './tools.js'
 import { ensureLinuxPath, isWindowsPath, toLinuxWorkdir } from './paths.js'
 import { globFiles, grepFiles, renderGlob, renderGrep } from './search.js'
 import {
-  agentKey, clampTimeout, envelope, formatRun, renderEnvelope,
+  agentKey, bashOutput, clampTimeout, envelope, formatRun, presentBashResult, renderEnvelope, startBackground,
 } from './tools.js'
 
 /** Same uniform envelope as the host-wide tools. */
@@ -164,9 +163,9 @@ function bashTool({ pool, config, subprocess, jobs, workspaceFor, where }) {
       },
       required: ['command', 'description'],
     },
-    output: { schema: OUTPUT_SCHEMA, render: renderEnvelope },
+    output: bashOutput,
     presentCall: (args) => ({ card: 'terminal', title: String(args.description ?? 'bash'), cwd: args.workdir }),
-    presentResult: (_args, value) => ({ card: 'terminal', output: value.text, exitCode: value.exitCode }),
+    presentResult: presentBashResult,
     isConcurrencySafe: () => false,
     async execute(args, exec) {
       const key = agentKey(exec)

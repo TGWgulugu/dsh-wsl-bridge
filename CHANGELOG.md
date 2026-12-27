@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.11 — 2026-12-27
+
+- Restore the WSL preset on DSH 0.4.0-rc.1. Subagent tools load independently
+  of the retired workflow engine. Older hosts that provide both workflow
+  packages keep the workflow tool.
+- Restore command output and exit codes in Bash result cards when the host
+  replays a session.
+- Test the packaged bridge with DSH 0.4.0-rc.1, 0.3.0-rc.5 and 0.2.2-rc.5.
+
 ## 0.4.10 — 2026-11-28
 
 - Offer the WSL folder picker only in blank conversations. Closing the picker

@@ -13,6 +13,7 @@ import { resolveConfig } from '../src/config.js'
 import { apply } from '../index.js'
 import { ensureLinuxPath, isWindowsPath, linuxPathToWindows, toLinuxWorkdir, windowsPathToLinux } from '../src/paths.js'
 import { buildTools, formatRun } from '../src/tools.js'
+import { buildWorldTools } from '../src/world-tools.js'
 import { createFakeContext } from './fake-ctx.js'
 
 let passed = 0
@@ -143,6 +144,24 @@ await test('wsl_bash: runs in the session workdir and renders [exit code]', asyn
   assert.match(value.text, /hello/)
   assert.match(value.text, /\[exit code: 0\]/)
   assert.equal(pool.calls.run[0].request.workdir, '/mnt/c/proj')
+})
+
+await test('bash cards: replay keeps the output and exit code for both tool sets', async () => {
+  const pool = makePool({ run: () => ({ stdout: 'example\n', stderr: '', exitCode: 7 }) })
+  const args = { command: 'echo example; exit 7', description: 'check status' }
+  const exec = { agent: { session: { header: { cwd: 'C:\\proj' } } } }
+  const tools = [...buildTools({ pool, config }), ...buildWorldTools({ pool, config })]
+  for (const name of ['bash', 'wsl_bash']) {
+    const tool = tools.find((item) => item.name === name)
+    const value = await tool.execute(args, exec)
+    const content = tool.output.render(args, value)
+    const meta = tool.output.presentationMeta?.(args, value)
+    const replay = tool.presentResult(args, { content, meta, isError: false })
+    assert.deepEqual(replay, { card: 'terminal', output: value.text, exitCode: 7 })
+    assert.deepEqual(tool.presentResult(args, value), replay)
+    assert.equal(tool.presentResult(args, { content, isError: true }), undefined)
+    assert.equal(tool.presentResult({ ...args, runInBackground: true }, { content, meta }), undefined)
+  }
 })
 
 await test('wsl_bash: timeout marker uses the armed deadline', () => {
